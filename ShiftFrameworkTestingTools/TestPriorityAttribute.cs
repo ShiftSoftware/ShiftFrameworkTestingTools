@@ -11,8 +11,23 @@ public class TestPriorityAttribute : Attribute
 
     public TestPriorityAttribute(int priority) => Priority = priority;
 }
-public class PriorityOrderer : ITestCaseOrderer
+/// <summary>
+/// Runs tests in the order of their <see cref="TestPriorityAttribute"/>, lowest first; tests with the same priority run
+/// in name order. To order the test methods of a class, use it with <c>[TestMethodOrderer(typeof(PriorityOrderer))]</c>.
+/// With <c>[TestCaseOrderer]</c>, xunit v3 orders only the cases inside one test method (the rows of a theory), so
+/// the methods then run in the order reflection lists them, and that order changed with .NET 11.
+/// </summary>
+public class PriorityOrderer : ITestCaseOrderer, ITestMethodOrderer
 {
+    public IReadOnlyCollection<TTestMethod> OrderTestMethods<TTestMethod>(IReadOnlyCollection<TTestMethod> testMethods)
+        where TTestMethod : notnull, ITestMethod =>
+        testMethods
+            .OrderBy(testMethod => testMethod is IXunitTestMethod xunitTestMethod
+                ? xunitTestMethod.Method.GetCustomAttribute<TestPriorityAttribute>()?.Priority ?? 0
+                : 0)
+            .ThenBy(testMethod => testMethod.MethodName, StringComparer.Ordinal)
+            .ToList();
+
     public IReadOnlyCollection<TTestCase> OrderTestCases<TTestCase>(IReadOnlyCollection<TTestCase> testCases)
         where TTestCase : notnull, ITestCase
     {
